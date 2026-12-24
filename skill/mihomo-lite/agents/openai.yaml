@@ -1,0 +1,4 @@
+interface:
+  display_name: "Mihomo Lite"
+  short_description: "在 Windows 管理 Mihomo Lite 节点、规则组、代理链与启动偏好"
+  default_prompt: "使用 $mihomo-lite 检查当前的内核状态和分流方案。"

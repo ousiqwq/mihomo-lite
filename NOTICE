@@ -1,0 +1,24 @@
+Mihomo Lite
+Copyright (C) Mihomo Lite contributors
+SPDX-License-Identifier: GPL-3.0-only
+
+Mihomo Lite is free software under the GNU General Public License, version 3.
+It is provided without warranty. See LICENSE for the full terms.
+The source archive for this version is available with the release.
+
+Third-party components of the Windows package
+
+mihomo v1.19.35, Windows amd64-v1
+Copyright (C) MetaCubeX and mihomo contributors
+GNU General Public License version 3. See LICENSE.
+Unmodified executable from the official distribution, renamed to mihomo.exe.
+Distribution: https://github.com/MetaCubeX/mihomo/releases/tag/v1.19.35
+Corresponding source and build files:
+https://github.com/MetaCubeX/mihomo/tree/af0c8cd6fe314e01cad8bb6bfbe3df717262a1a0
+https://github.com/MetaCubeX/mihomo/archive/refs/tags/v1.19.35.zip
+
+YamlDotNet 16.3.0
+Copyright (c) Antoine Aubry and contributors
+MIT License. See licenses/YamlDotNet.txt.
+Source: https://github.com/aaubry/YamlDotNet/tree/v16.3.0
+Package: https://www.nuget.org/packages/YamlDotNet/16.3.0
