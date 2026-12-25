@@ -59,7 +59,8 @@ Windows x64 版下载包约 **21.5 MiB**，含 mihomo 内核，解压后约 **59
 下载发行包后解压，打开 **MihomoLite.exe**。发行包包含 mihomo 内核，适用于装有 .NET Framework 4.8 的 Windows x64。首次使用地区分类时，内核可能联网获取规则数据库。
 
 - 系统代理和 TUN 可独立勾选，启动内核时生效。运行中可选择「重启并应用」。TUN 需要管理员权限，支持 mixed、system、gVisor 和 mips 四种协议栈。
-- 关闭窗口收起到托盘。退出后再次打开会恢复上次运行状态，主动停止内核后会保持停止。可选登录自启并收起到托盘。
+- 关闭窗口收起到托盘。手动打开时恢复上次运行状态，主动停止后再打开会保持停止。开启「开机自启」后，登录 Windows 时始终在托盘按已保存的方案、勾选项和协议栈启动内核。
+- 启用 TUN 时请允许 Windows 管理员授权。若登录时同时勾选了系统代理和 TUN，TUN 启动失败时会尝试保留系统代理，提示原因并保留 TUN 勾选项。处理后点「重启并应用」即可重试。
 - 使用原生 WinForms，支持深色、浅色、跟随系统和窗口尺寸记忆。
 
 ## 命令行
@@ -74,6 +75,8 @@ Windows x64 版下载包约 **21.5 MiB**，含 mihomo 内核，解压后约 **59
 ```
 
 `ruleset put` 会替换同名组的全部条件。仅调整出口时可用 `ruleset target`。另提供 [Codex Skill](skill/mihomo-lite/SKILL.md)。
+
+排查 TUN 时，可用 `mhctl status` 对照 `startTun`（启动选项）、`liveTun`（内核开关）和 `tunReady`（内核已开启且网卡已连接）。`tunDevice` 和 `liveStack` 显示网卡名和协议栈。网卡连接状态无法说明远端节点是否可达。
 
 ## 数据与许可
 

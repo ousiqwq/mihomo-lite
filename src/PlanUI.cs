@@ -25,7 +25,7 @@ partial class MainWindow {
         b.AccessibleName="TUN 协议栈";tip.AutoPopDelay=11000;
         var details=PaintButton(parent,"比较四种协议栈",13,103,width-165,39,()=>{
             using(var d=new Reader("TUN 协议栈",String.Join("\r\n\r\n",help)))d.ShowDialog(this);
-        },(g,c)=>{Ico(g,"\uE946",14,19,c.Hot?Jade:Sub,15);Txt(g,ctl.Running&&S.Tun?"当前 "+S.Stack:"协议栈",29,0,c.W-29,39,c.Hot?Jade:Sub,13);},Box);
+        },(g,c)=>{Ico(g,"\uE946",14,19,c.Hot?Jade:Sub,15);Txt(g,ctl.Tun.Active?"当前 "+ctl.Tun.Stack:"协议栈",29,0,c.W-29,39,c.Hot?Jade:Sub,13);},Box);
         tip.SetToolTip(details,"点击比较四种协议栈。悬停在选项上可查看各自的用途。");
     }
     void PlanButton(Control owner,bool customOnly=false){

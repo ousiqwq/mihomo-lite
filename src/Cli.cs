@@ -125,7 +125,9 @@ plan save 复制当前规则方案，plan new 新建空方案。startup 设置�
                 if((op=="tun"||op=="stack"||op=="system")&&!Alive(RunInfo())){Configure(op,v);return Status();}
                 switch(op){
                     case "mode":SetMode(s,v);break;
-                    case "tun":s.Tun=One(v,"on","off")=="on";break;
+                    case "tun":
+                        if(One(v,"on","off")=="on"){EnableTun(s);return Status();}
+                        s.Tun=false;break;
                     case "stack":s.Stack=One(v,"mixed","system","gvisor","mips");break;
                     case "system":if(One(v,"on","off")=="on")ProxyOn();else ProxyOff();Configure(op,v);return Status();
                     case "port":s.Port=Int32.Parse(v);break;

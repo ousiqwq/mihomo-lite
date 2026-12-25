@@ -61,9 +61,10 @@ class Sheet:View {
     }
 }
 class Reader:View{
-    public Reader(string title,string text):base(670,510,title){
-        var t=Input(this,16,16,638,423,text,true);t.WordWrap=false;t.ScrollBars=ScrollBars.Both;t.ReadOnly=true;t.SelectionLength=0;
-        CancelButton=Btn(this,"关闭",548,456,106,36,Close,"primary");
+    public Reader(string title,string text,bool message=false):base(message?532:670,message?300:510,title){
+        var t=Input(this,16,16,VW-32,VH-87,text,true);t.WordWrap=message;t.ScrollBars=message?ScrollBars.Vertical:ScrollBars.Both;t.ReadOnly=true;t.SelectionLength=0;
+        if(message)Btn(this,"复制详情",16,VH-54,116,36,()=>Clipboard.SetText(text),"normal",Skin.Copy);
+        CancelButton=Btn(this,"关闭",VW-122,VH-54,106,36,Close,"primary");
     }
 }
 partial class MainWindow{

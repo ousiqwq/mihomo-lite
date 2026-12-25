@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using System;
 using System.IO;
+using System.Net.NetworkInformation;
+using System.Threading;
 namespace MihomoLite {
 public class StartupOptions {
     public bool Tun,Proxy,Resume;
@@ -45,15 +47,38 @@ public static partial class Engine {
             StopCore();SetRuntime(s,oldTun,oldStack);throw;
         }
     }
-    public static void Start(Settings s){
+    public static void Start(Settings s,bool automatic=false){
         if(Alive(RunInfo()))return;
         Recover();
-        StartWith(Load(),Options());
+        var next=Options();
+        if(automatic&&next.Tun){
+            // At sign-in Windows can start the tray before the network is available.
+            for(int i=0;i<30&&!NetworkInterface.GetIsNetworkAvailable();i++)Thread.Sleep(400);
+        }
+        try{StartWith(Load(),next);}
+        catch(Exception failed) when(automatic&&next.Proxy&&next.Tun&&!Alive(RunInfo())){
+            // Only use a fallback the user explicitly selected. Keep TUN staged for retry.
+            var fallback=new StartupOptions{Proxy=true,Stack=next.Stack};
+            try{StartWith(Load(),fallback);}
+            catch(Exception other){throw new Exception("自动启动失败。\n"+failed.Message+"\n仅启动系统代理也失败了。\n"+other.Message);}
+            next.Resume=true;SaveOptions(next);
+            throw new Exception("已启动系统代理。TUN 未启用，勾选项已保留。\n"+failed.Message+"\n处理后请点「重启并应用」。");
+        }
     }
     public static void Restart(Settings s){
+        RestartWith(s,Options());
+    }
+    // Recreate the listener with startup diagnostics while keeping unrelated staged options pending.
+    public static void EnableTun(Settings s){
+        if(!Admin)throw new Exception("启用 TUN 需要管理员权限。请以管理员身份运行 mhctl tun on，或在窗口中勾选 TUN 并点「重启并应用」。");
+        var next=Options();
+        var current=new StartupOptions{Tun=true,Stack=s.Stack,Proxy=OwnProxy()};
+        if(!s.Tun||!InspectTun(RunInfo(),s).Active)RestartWith(s,current,next);
+        next.Tun=true;next.Resume=true;SaveOptions(next);
+    }
+    static void RestartWith(Settings s,StartupOptions next,StartupOptions saved=null){
         var rt=RunInfo();
         if(!Alive(rt)){Start(s);return;}
-        var next=Options();
         if((next.Tun||rt.Elevated)&&!Admin)throw new Exception("请用管理员权限重新启动内核。");
         var old=new StartupOptions{Tun=s.Tun,Stack=s.Stack,Proxy=OwnProxy(),Resume=true};
         var trial=Codec().Deserialize<Settings>(Json(s));trial.Tun=next.Tun;trial.Stack=next.Stack;
@@ -61,13 +86,13 @@ public static partial class Engine {
         StopCore();
         try{StartWith(s,next);}
         catch(Exception failed){
-            try{StartWith(Load(),old);SaveOptions(next);}
-            catch{ClearTun();throw new Exception("新旧设置均未能启动，请检查端口、权限和网络。"+failed.Message);}
-            throw new Exception("启动失败，已恢复原运行方式。"+failed.Message);
+            try{StartWith(Load(),old);SaveOptions(saved??next);}
+            catch(Exception rollback){if(!Alive(RunInfo()))ClearTun();throw new Exception("新设置启动失败。\n"+failed.Message+"\n恢复上次运行方式也失败了。\n"+rollback.Message);}
+            throw new Exception("已恢复原运行方式，启动偏好已保留。\n"+failed.Message);
         }
     }
     public static void Stop(bool exiting=false){
-        var options=Options();options.Resume=exiting&&Alive(RunInfo());
+        var options=Options();options.Resume=exiting&&(options.Resume||Alive(RunInfo()));
         StopCore();ClearTun();SaveOptions(options);
     }
 }

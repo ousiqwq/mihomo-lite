@@ -76,7 +76,7 @@ partial class MainWindow {
         try{Write("window.json",Json(window));}catch(IOException){}catch(UnauthorizedAccessException){}
     }
     void StartOption(int x,int width,bool isTun){
-        bool value=isTun?ctl.Next.Tun:ctl.Next.Proxy,active=ctl.Running&&(isTun?S.Tun:ctl.SystemOn);
+        bool value=isTun?ctl.Next.Tun:ctl.Next.Proxy,active=ctl.Running&&(isTun?ctl.Tun.Active:ctl.SystemOn);
         string title=isTun?"TUN 虚拟网卡":"系统代理";
         var col=isTun?Jade:Blue;
         int h=154,top=420+Tall/2;
@@ -94,11 +94,15 @@ partial class MainWindow {
             if(value)Ico(g,Ok,17,22,Palette(0x091C2A,0xffffff),14);
             Txt(g,title,37,6,t.W-49,31,Ink,16,true);
             string note=ctl.Running?(value==active?(active?"正在使用":"当前未启用"):(value?"重启内核后开启":"重启内核后关闭")):(value?"启动内核时开启":"启动内核时保持关闭");
-            if(isTun&&value&&!Admin&&!active)note+=" · 需管理员授权";
-            Txt(g,note,6,41,t.W-12,26,ctl.Running&&value!=active?Amber:Sub,13);
+            bool issue=isTun&&ctl.Tun.Problem!="";
+            if(issue)note="状态异常 · 悬停查看处理方法";
+            else if(isTun&&value&&active&&ctl.Next.Stack!=ctl.Tun.Stack)note="重启内核后切换协议栈";
+            else if(isTun&&value&&!Admin&&!active)note+=" · 需管理员授权";
+            Txt(g,note,6,41,t.W-12,26,issue||ctl.Running&&value!=active?Amber:Sub,13);
         },Box);
         b.AccessibleRole=AccessibleRole.CheckButton;b.Selected=value;
-        tip.SetToolTip(b,"先勾选，启动内核时应用。运行中修改可点「重启并应用」。");
+        tip.SetToolTip(b,isTun&&ctl.Tun.Problem!=""?ctl.Tun.Problem:
+            (isTun&&active?"已连接 "+ctl.Tun.Device+" · "+ctl.Tun.Stack+"\r\n":"")+"先勾选，启动内核时应用。运行中修改可点「重启并应用」。");
         if(isTun)StackMenu(area,width);
     }
 }

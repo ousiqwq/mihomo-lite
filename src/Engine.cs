@@ -55,11 +55,12 @@ public static partial class Engine {
         if(!CreateProcess(file,cmd,IntPtr.Zero,IntPtr.Zero,false,0x08000000,IntPtr.Zero,dir,ref si,out info))throw new System.ComponentModel.Win32Exception();
         try{return Process.GetProcessById(info.pid);}finally{CloseHandle(info.thread);CloseHandle(info.process);}
     }
-    static Process Spawn(string dir,string file,bool test=false){
+    static Process Spawn(string dir,string file,bool test=false,StartupTrace trace=null){
         var psi=new ProcessStartInfo(Exe,(test?"-t ":"")+"-d \""+dir+"\" -f \""+Path.Combine(dir,file)+"\""){
             WorkingDirectory=dir,UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=test,RedirectStandardError=test};
-        if(test){psi.StandardOutputEncoding=Utf;psi.StandardErrorEncoding=Utf;}
-        return test?Process.Start(psi):Detached(Exe,psi.Arguments,dir);
+        if(trace!=null)return trace.Start(psi);
+        if(test){psi.StandardOutputEncoding=Utf;psi.StandardErrorEncoding=Utf;return Process.Start(psi);}
+        return Detached(Exe,psi.Arguments,dir);
     }
     static void Kill(Process p){
         if(!p.HasExited){p.Kill();if(!p.WaitForExit(5000))throw new Exception("内核仍在退出，请稍后重试。");}
@@ -77,14 +78,25 @@ public static partial class Engine {
                 string text=reader.ReadToEnd();
                 return text.Length==0?new Map():Codec().Deserialize<Map>(text);
             }
-        }catch(WebException e){if(e.Response!=null)e.Response.Dispose();throw new Exception("内核 API 未响应或拒绝操作 ("+e.Status+")。");}
-    }
-    static Map Ready(Runtime r,Process p){
-        for(int i=0;i<100;i++){
-            if(p.HasExited)throw new Exception("内核启动失败，请检查端口、配置及管理员权限。");
-            try{return Api(r,"/configs","GET",null,600);}catch{Thread.Sleep(90);}
+        }catch(WebException e){
+            using(var res=e.Response as HttpWebResponse){
+                if(res!=null){
+                    int code=(int)res.StatusCode;
+                    string hint=code==401?"控制密钥已失效，请重启内核。":code==400?"请运行 mhctl check 检查节点和分流配置。":"请刷新状态，若反复失败请重启内核。";
+                    throw new Exception("内核拒绝 "+method+" "+route+"（HTTP "+code+"）。"+hint);
+                }
+                throw new Exception("无法访问内核控制端口 "+r.Api+"（"+e.Status+"）。请稍后刷新，若仍未响应请重启内核。");
+            }
         }
-        throw new Exception("等待内核超时，请检查端口和来源。");
+    }
+    static Map Ready(Runtime r,Process p,StartupTrace trace=null){
+        var watch=Stopwatch.StartNew();string last="";
+        while(watch.ElapsedMilliseconds<20000){
+            trace?.Drain();
+            if(p.HasExited)throw new Exception("内核启动时退出（退出码 "+p.ExitCode+"）。请运行 mhctl check 校验配置，并检查端口占用。");
+            try{return Api(r,"/configs","GET",null,600);}catch(Exception e){last=e.Message;Thread.Sleep(90);}
+        }
+        throw new Exception("等待内核就绪超过 20 秒。请检查网络、远程规则集和控制端口。\n"+last);
     }
     static string[] Discover(string text){
         var r=Fresh();string dir=PathOf("parse-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(dir);
@@ -135,23 +147,33 @@ public static partial class Engine {
             }
         }finally{File.Delete(PathOf("check.json"));}
     }
-    static void Verify(Settings s,Runtime r){
-        var c=Api(r,"/configs");
-        if(Convert.ToString(c["mode"])!=s.Mode || Convert.ToInt32(c["mixed-port"])!=s.Port||Convert.ToBoolean(((Map)c["tun"])["enable"])!=s.Tun)throw new Exception("内核运行状态与配置不一致。");
-        if(s.Tun&&!string.Equals(Convert.ToString(((Map)c["tun"])["stack"]),s.Stack,StringComparison.OrdinalIgnoreCase))throw new Exception("内核未采用所选的 TUN 协议栈。");
+    static void Verify(Settings s,Runtime r,Map first=null,StartupTrace trace=null){
+        var c=first??Api(r,"/configs");
+        var watch=Stopwatch.StartNew();
+        while(true){
+            trace?.Drain();
+            var tun=ReadTun(c,r);
+            string mode=Convert.ToString(c["mode"]);int port=Convert.ToInt32(c["mixed-port"]);
+            string issue=null;
+            if(mode!=s.Mode)issue="流量模式应为 "+s.Mode+"，内核返回 "+mode+"。请重新选择方案并重启内核。";
+            else if(port!=s.Port)issue="混合端口应为 "+s.Port+"，内核返回 "+port+"。请检查端口占用或在概览修改端口。";
+            else if(s.Tun&&!tun.Enabled)issue="TUN 启动失败。已请求开启 "+r.Device+"（"+s.Stack+"），内核返回关闭。";
+            else if(!s.Tun&&tun.Enabled)issue="已请求关闭 TUN，但内核仍在使用 "+tun.Device+"。请以管理员身份停止内核后再启动。";
+            else if(s.Tun&&tun.Stack!=s.Stack)issue="TUN 协议栈应为 "+s.Stack+"，内核返回 "+tun.Stack+"。请重新选择协议栈并重启内核。";
+            else if(s.Tun&&!tun.Up)issue=tun.Problem;
+            if(issue==null)break;
+            if(watch.ElapsedMilliseconds>=(s.Tun?5000:1500)||trace?.Reason().Contains("Start TUN listening error")==true){
+                if(s.Tun&&!tun.Enabled&&trace==null)issue+="\n"+TunHint("");
+                throw new Exception(issue);
+            }
+            Thread.Sleep(140);c=Api(r,"/configs");
+        }
         bool ok=false;
         for(int i=0;i<25;i++){
             if(IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(ep=>ep.Port==s.Port && ep.Address.Equals(IPAddress.Loopback))){ok=true;break;}
             Thread.Sleep(80);
         }
-        if(!ok)throw new Exception("混合端口监听失败。");
-        if(s.Tun){
-            for(int i=0;i<40;i++){
-                if(NetworkInterface.GetAllNetworkInterfaces().Any(n=>n.Name=="MihomoLite" && n.OperationalStatus==OperationalStatus.Up))return;
-                Thread.Sleep(100);
-            }
-            throw new Exception("TUN 网卡没有启动，请使用管理员权限并检查其他 VPN。");
-        }
+        if(!ok)throw new Exception("内核未监听 127.0.0.1:"+s.Port+"。请释放此端口，或在概览修改混合端口。");
     }
     static void Apply(string json,Runtime r){
         Api(r,"/configs?force=true","PUT",new {payload=json},30000);
@@ -159,7 +181,9 @@ public static partial class Engine {
     static void PortFree(int port) {
         if(port<1024||port>65535)throw new Exception("端口范围为 1024 到 65535。");
         var ips=IPGlobalProperties.GetIPGlobalProperties();
-        if(ips.GetActiveTcpListeners().Concat(ips.GetActiveUdpListeners()).Any(ep=>ep.Port==port && (ep.Address.Equals(IPAddress.Loopback)||ep.Address.Equals(IPAddress.Any)||ep.Address.Equals(IPAddress.IPv6Any))))throw new Exception("端口 "+port+" 已占用。请更换端口。");
+        bool Busy(IPEndPoint ep)=>ep.Port==port&&(ep.Address.Equals(IPAddress.Loopback)||ep.Address.Equals(IPAddress.Any)||ep.Address.Equals(IPAddress.IPv6Any));
+        string protocol=ips.GetActiveTcpListeners().Any(Busy)?"TCP":ips.GetActiveUdpListeners().Any(Busy)?"UDP":null;
+        if(protocol!=null)throw new Exception(protocol+" 端口 "+port+" 已占用。请关闭占用该端口的应用，或在概览点击端口旁的铅笔更换混合端口。");
     }
     static void NeedNode(Settings s){
         if(s.Selected==""&&s.Mode!="direct"&&(s.Mode=="global"||EffectiveFallback(s)=="proxy"||ActiveKeys(s).Any(k=>s.Routes[k]=="proxy")))throw new Exception("请先导入节点并选择默认代理。");
@@ -220,15 +244,38 @@ public static partial class Engine {
         NeedNode(s);
         if(s.Tun&&!Admin)throw new Exception("TUN 需要管理员权限，请在首页以管理员身份重新打开。");
         PortFree(s.Port);
-        var r=Fresh();string json=Json(Generate(s,r));Validate(json);
-        Write("active.json",json);
-        using(var p=Spawn(Dir,"active.json")){
-            try {
-                r.Pid=p.Id;r.Created=p.StartTime.ToUniversalTime().Ticks;r.Elevated=Admin;
-                Ready(r,p);Verify(s,r);
-                Write("runtime.json",Json(r));
-            }catch{Kill(p);File.Delete(PathOf("active.json"));throw;}
+        var r=Fresh();
+        if(s.Tun)r.Device=AvailableDevice();
+        try{LaunchCore(s,r);}
+        catch(Exception first) when(s.Tun&&first.Message.Contains("Start TUN listening error")&&DeviceConflict(first.Message)){
+            // Windows can keep an adapter reservation even after it disappears from enumeration.
+            var retry=Fresh();retry.Device=AvailableDevice(r.Device);
+            try{LaunchCore(s,retry);}
+            catch(Exception second){throw new Exception("已避开网卡 "+r.Device+" 并重试。\n"+second.Message,second);}
         }
+    }
+    static void LaunchCore(Settings s,Runtime r){
+        string json=Json(Generate(s,r));Validate(json);
+        Write("active.json",json);
+        try{
+            using(var trace=new StartupTrace())
+            using(var p=Spawn(Dir,"active.json",trace:trace)){
+                try {
+                    r.Pid=p.Id;r.Created=p.StartTime.ToUniversalTime().Ticks;r.Elevated=Admin;
+                    Verify(s,r,Ready(r,p,trace),trace);
+                    Write("runtime.json",Json(r));
+                }catch(Exception e){
+                    string reason="";
+                    try{
+                        reason=trace.Reason();
+                        if(s.Tun&&!p.HasExited)ReleaseTun(r);
+                    }finally{Kill(p);}
+                    string detail=reason==""?"":"\n内核报告 "+reason;
+                    if(e.Message.StartsWith("TUN 启动失败")||reason.Contains("Start TUN listening error"))detail+="\n"+TunHint(reason);
+                    throw new Exception(e.Message+detail,e);
+                }
+            }
+        }catch{File.Delete(PathOf("active.json"));throw;}
     }
     static void StopCore(){
         var rt=RunInfo();
@@ -238,6 +285,7 @@ public static partial class Engine {
             using(var p=Process.GetProcessById(rt.Pid)){
                 if(!Alive(rt,true))
                     throw new Exception("内核路径不匹配，已取消停止操作。");
+                if(Load().Tun)ReleaseTun(rt);
                 Kill(p);
             }
         }
@@ -259,7 +307,11 @@ public static partial class Engine {
         info["pendingRestart"]=running&&(next.Proxy!=OwnProxy()||next.Tun!=s.Tun||next.Tun&&next.Stack!=s.Stack);
         if(!running)info["stack"]=next.Stack;
         if(running){
-            var c=Api(r,"/configs");info["liveMode"]=c["mode"];info["liveTun"]=((Map)c["tun"])["enable"];info["pid"]=r.Pid;
+            var c=Api(r,"/configs");var tun=InspectTun(r,s,c);
+            info["liveMode"]=c["mode"];info["liveTun"]=tun.Enabled;info["pid"]=r.Pid;
+            info["liveStack"]=tun.Stack;info["tunDevice"]=tun.Device;info["tunReady"]=tun.Active;info["coreAdmin"]=r.Elevated;
+            info["tunProblem"]=tun.Problem;
+            info["pendingRestart"]=next.Proxy!=OwnProxy()||tun.Pending(s,next);
             info["global"]=Api(r,"/proxies/GLOBAL")["now"];
         }
         return info;

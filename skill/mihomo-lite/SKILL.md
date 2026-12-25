@@ -13,7 +13,8 @@ description: 使用 Windows 上的 mhctl 管理 Mihomo Lite 的启动偏好、�
 
 - `running`、`liveTun`、`systemProxy` 表示当前状态。`startTun`、`startSystem`、`startStack` 表示下次启动的选择。`resumeCore` 表示重新打开时是否恢复运行。
 - `startup tun on|off`、`startup system on|off` 和 `startup stack mixed|system|gvisor|mips` 仅保存偏好。运行中省略 startup 会尝试立即应用。仅在用户要求时切换网络接管、重启或调整登录自启。
-- `start` 和 `restart` 按偏好启动。TUN 需要 Windows 管理员授权。`stop` 保留勾选项并取消自动恢复。
+- `start` 和 `restart` 按偏好启动。TUN 需要 Windows 管理员授权。`stop` 保留勾选项并取消手动打开时的自动恢复。开启 `autostart` 后，登录 Windows 会按勾选项启动内核，即使之前手动停止过。
+- `tunReady` 表示内核开启 TUN 且网卡已连接，`liveStack`、`tunDevice` 和 `tunProblem` 给出实际协议栈、网卡及异常。自动恢复时若两项均已勾选，TUN 失败会尝试单独启动系统代理并保留选择。运行中执行 `tun on` 可能重启内核。
 
 ## 规则与方案
 

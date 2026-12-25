@@ -227,6 +227,10 @@ class Dialog:View {
         AcceptButton=Btn(this,ask?"确认":"知道了",334,141,96,36,()=>DialogResult=DialogResult.OK,"primary");
     }
     public static bool Ask(string title,string text){using(var d=new Dialog(title,text,true))return d.ShowDialog(Form.ActiveForm)==DialogResult.OK;}
-    public static void Alert(string title,string text){using(var d=new Dialog(title,text,false))d.ShowDialog(Form.ActiveForm);}
+    public static void Alert(string title,string text){
+        if(text.Length>96||text.Contains("\n")){
+            using(var d=new Reader(title,text.Replace("\r\n","\n").Replace("\n","\r\n"),true))d.ShowDialog(Form.ActiveForm);
+        }else using(var d=new Dialog(title,text,false))d.ShowDialog(Form.ActiveForm);
+    }
 }
 }

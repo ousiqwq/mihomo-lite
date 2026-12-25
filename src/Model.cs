@@ -49,6 +49,7 @@ public class Profile {
 public class Runtime {
     public int Pid, Api;
     public bool Elevated;
+    public string Device="MihomoLite";
     public long Created;
     public string Key;
 }
@@ -255,7 +256,7 @@ public static partial class Engine {
           {"mixed-port",s.Port},{"allow-lan",false},{"bind-address","127.0.0.1"},{"mode",s.Mode},{"ipv6",true},
           {"log-level","warning"},{"external-controller","127.0.0.1:"+rt.Api},{"secret",rt.Key},
           {"profile",new Map{{"store-selected",false}}},{"proxies",f.Proxies},{"proxy-groups",groups},
-          {"tun",new Map{{"enable",s.Tun},{"stack",s.Stack},{"device","MihomoLite"},{"auto-route",true},{"auto-detect-interface",true},{"dns-hijack",new[]{"any:53","tcp://any:53"}}}},
+          {"tun",new Map{{"enable",s.Tun},{"stack",s.Stack},{"device",rt.Device},{"auto-route",true},{"auto-detect-interface",true},{"dns-hijack",new[]{"any:53","tcp://any:53"}}}},
           {"dns",new Map{{"enable",s.Tun},{"enhanced-mode","fake-ip"},{"fake-ip-range","198.18.0.1/16"},{"ipv6",true},{"nameserver",new[]{"https://223.5.5.5/dns-query","https://1.12.12.12/dns-query"}},{"fake-ip-filter",new[]{"*.lan","*.local","localhost"}}}}
         };
         if(f.Links!=""){

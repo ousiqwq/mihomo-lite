@@ -13,14 +13,15 @@ using static MihomoLite.Engine;
 using Timer=System.Windows.Forms.Timer;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 [assembly:System.Reflection.AssemblyTitle("Mihomo Lite")]
-[assembly:System.Reflection.AssemblyVersion("3.2.0.0")]
+[assembly:System.Reflection.AssemblyVersion("3.2.1.0")]
 namespace MihomoLite {
 class Tray : ApplicationContext {
     public Settings State;
     public bool Running, SystemOn, Busy;
     public Icon Icon=>Skin.AppIcon;
     public StartupOptions Next;
-    public bool Pending=>Running&&(Next.Proxy!=SystemOn||Next.Tun!=State.Tun||Next.Tun&&Next.Stack!=State.Stack);
+    public TunStatus Tun=new TunStatus();
+    public bool Pending=>Running&&(Next.Proxy!=SystemOn||Tun.Pending(State,Next));
     NotifyIcon tray; ContextMenuStrip menu=new ContextMenuStrip();
     Timer tick=new Timer{Interval=1200}; EventWaitHandle signal;
     MainWindow win; DateTime previous,optionTime,runTime; Runtime cachedRun;
@@ -40,7 +41,7 @@ class Tray : ApplicationContext {
     }
     public static string ModeName(string m)=>m=="rule"?"规则":m=="global"?"全局":"直连";
     public static string Pretty(string target)=>target=="direct"?"直连":target=="proxy"?"默认代理":target=="reject"?"拒绝":target.StartsWith("node:")?target.Substring(5):target;
-    static void Error(Exception e)=>Dialog.Alert("操作未完成",e.Message);
+    static void Error(Exception e)=>Dialog.Alert(e.Message.Contains("TUN")?"TUN 需要处理":"操作未完成",e.Message);
     [STAThread] static void Main(string[] a){
         Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
         Application.ThreadException+=(o,e)=>Error(e.Exception);
@@ -84,7 +85,8 @@ class Tray : ApplicationContext {
             }catch(IOException){}
         };
         tick.Start();
-        bool resume=!args.Contains("--takeover")&&!Running&&Next.Resume;
+        bool login=args.Contains("--tray")&&!args.Contains("--takeover")&&AutoStart();
+        bool resume=!args.Contains("--takeover")&&!Running&&(login||Next.Resume);
         if(resume||args.Contains("--takeover")){
             var once=new Timer{Interval=90};
             once.Tick+=(o,e)=>{
@@ -92,7 +94,7 @@ class Tray : ApplicationContext {
                 if(args.Contains("--exit")&&Admin){Quit(true);return;}
                 if(args.Contains("--stop")&&Admin){Work(s=>Stop(),"内核已停止");return;}
                 if(args.Contains("--restart")){BeginStart(true);return;}
-                if((resume||args.Contains("--start"))&&!Running)BeginStart(false);
+                if((resume||args.Contains("--start"))&&!Running)BeginStart(false,resume||args.Contains("--restore"));
             };
             once.Start();
         }
@@ -123,7 +125,7 @@ class Tray : ApplicationContext {
         }
         sub.DropDownItems.Add("全部节点…",null,(o,e)=>{Show();win.Page(2);});menu.Items.Add(sub);
         Item("编辑分流…",()=>{Show();win.Page(1);});
-        Item("开机自启到托盘",ToggleStartup,AutoStart());
+        Item("登录时启动内核并收起到托盘",ToggleStartup,AutoStart());
         var themes=new ToolStripMenuItem("外观");
         for(int i=0;i<3;i++){
             int j=i;var it=new ToolStripMenuItem(Skin.Modes[i]){Checked=Skin.Mode==i};
@@ -154,6 +156,7 @@ class Tray : ApplicationContext {
         optionTime=File.GetLastWriteTimeUtc(PathOf("startup.json"));Next=Options();
         runTime=File.GetLastWriteTimeUtc(PathOf("runtime.json"));cachedRun=RunInfo();
         Running=Alive(cachedRun);SystemOn=OwnProxy();
+        Tun=Running?InspectTun(cachedRun,State):new TunStatus();
         tray.Text="Mihomo Lite · "+(Running?ActiveLabel(State)+" · "+State.Port:"已停止");
         if(win!=null&&!win.IsDisposed)win.Sync(force||change);
     }
@@ -172,7 +175,7 @@ class Tray : ApplicationContext {
     }
     public void ToggleStartup(){
         bool enabled=!AutoStart();AutoStart(enabled);win?.RepaintAll();
-        win?.Progress(false,enabled?"登录时收起到托盘，恢复上次运行状态":"已关闭开机自启");
+        win?.Progress(false,enabled?"登录时按勾选项启动内核并收起到托盘":"已关闭开机自启");
     }
     public void Stage(string key,string value){
         if(Busy)return;
@@ -188,13 +191,20 @@ class Tray : ApplicationContext {
             Process.Start(new ProcessStartInfo(Gui,args){UseShellExecute=true,Verb="runas"});
             Quit(false);
         }catch(System.ComponentModel.Win32Exception e){
-            if(e.NativeErrorCode==1223)win?.Progress(false,"已取消授权，勾选项仍保留");
+            if(e.NativeErrorCode==1223){
+                if(flag.Contains("--restore")&&Next.Proxy&&Next.Tun&&!Running){
+                    Work(s=>Start(s,true),"系统代理已启动");return;
+                }
+                string note="Windows 管理员授权已取消或超时。勾选项已保留。";
+                if(Next.Tun&&!Tun.Active)note+="\nTUN 未开启。请点击「以管理员打开」并允许授权，再启动或重启内核。";
+                Error(new Exception(note));
+            }
             else Error(e);
         }catch(Exception e){Error(e);}
     }
-    public void BeginStart(bool restart){
-        if(!Admin&&(Next.Tun||restart&&cachedRun.Elevated)){Elevate(restart?"--restart":"--start");return;}
-        Work(s=>{if(restart)Restart(s);else Start(s);},restart?"已重启并应用启动选项":"已按勾选项启动内核");
+    public void BeginStart(bool restart,bool automatic=false){
+        if(!Admin&&(Next.Tun||restart&&cachedRun.Elevated)){Elevate(restart?"--restart":automatic?"--start --restore":"--start");return;}
+        Work(s=>{if(restart)Restart(s);else Start(s,automatic);},restart?"已重启并应用启动选项":"已按勾选项启动内核");
     }
     public void Toggle(){
         if(!Running){BeginStart(false);return;}
