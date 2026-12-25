@@ -7,33 +7,39 @@ using System.Diagnostics;
 using static MihomoLite.Engine;
 namespace MihomoLite {
 class Cli{
-    const string Help=@"mhctl  ·  Mihomo Lite
-  status | check | start | stop | restart | ui
-  mode rule|global|direct|proxy   tun on|off      stack mixed|system|gvisor|mips
-  system on|off                 port 17890
-  startup system|tun on|off     startup stack mixed|system|gvisor|mips
-  import <文件路径>             import -       subscribe -      refresh
-  nodes                         select <节点或组名>
-  group <手动组名> [成员名]     rules          source-rules
-  preset plain|china|source     fallback direct|proxy|reject|node:名称
-  route list                    route add <出口> <域名或IP> ...
-  route remove <域名或IP> ...   route clear --yes
-  plan list | new <名称> | save <名称> | use <名称>
-  plan rename <旧名> <新名> | delete <名称> --yes
-  node rename <旧名> <新名>     autostart on|off
-  ruleset list | show <组名> | icons | order specific|group
-  ruleset put <组名> <图标> <出口> <条件> ...    ruleset target <组名> <出口>
-  ruleset rename <组名> <新名> | enable <组名> on|off | move <组名> <序号>
-  ruleset delete <组名> --yes
-  chain list | show <链名> | put <链名> <入口> [中转 ...] <出口>
-  chain rename <旧名> <新名> | delete <链名> [替代出口名] --yes
-用 select <链名> 设为默认，或将规则组出口设为 node:链名。
-出口可用 direct、proxy、reject 或 node:名称。添加相同目标会改写出口。
-普通域名匹配子域，前置 = 精确匹配。支持 CIDR、geosite:cn、geoip:cn。
-import - 从标准输入读取 YAML 或分享链接。subscribe - 从标准输入读取 HTTPS 地址。
-mode proxy 临时沿用当前方案的自定义分流，其余走代理。mode rule 恢复默认规则分流。
-plan save 复制当前规则方案，plan new 新建空方案。startup 设置下次启动选项。未启动时 tun 和 system 也会保存选择。";
+    const string Help=
+        "mhctl  ·  Mihomo Lite\r\n"+
+        "  status | check | start | stop | restart | ui\r\n"+
+        "  mode rule|global|direct|proxy   tun on|off      stack mixed|system|gvisor|mips\r\n"+
+        "  system on|off                 port 17890\r\n"+
+        "  startup system|tun on|off     startup stack mixed|system|gvisor|mips\r\n"+
+        "  import <文件路径>             import -       subscribe -      refresh\r\n"+
+        "  nodes                         select <节点或组名>\r\n"+
+        "  group <手动组名> [成员名]     rules          source-rules\r\n"+
+        "  preset plain|china|source     fallback direct|proxy|reject|node:名称\r\n"+
+        "  route list                    route add <出口> <域名或IP> ...\r\n"+
+        "  route remove <域名或IP> ...   route clear --yes\r\n"+
+        "  plan list | new <名称> | save <名称> | use <名称>\r\n"+
+        "  plan rename <旧名> <新名> | delete <名称> --yes\r\n"+
+        "  node rename <旧名> <新名>     autostart on|admin|off\r\n"+
+        "  ruleset list | show <组名> | icons | order specific|group\r\n"+
+        "  ruleset put <组名> <图标> <出口> <条件> ...    ruleset target <组名> <出口>\r\n"+
+        "  ruleset rename <组名> <新名> | enable <组名> on|off | move <组名> <序号>\r\n"+
+        "  ruleset delete <组名> --yes\r\n"+
+        "  chain list | show <链名> | put <链名> <入口> [中转 ...] <出口>\r\n"+
+        "  chain rename <旧名> <新名> | delete <链名> [替代出口名] --yes\r\n"+
+        "用 select <链名> 设为默认，或将规则组出口设为 node:链名。\r\n"+
+        "出口可用 direct、proxy、reject 或 node:名称。添加相同目标会改写出口。\r\n"+
+        "普通域名匹配子域，前置 = 精确匹配。支持 CIDR、geosite:cn、geoip:cn。\r\n"+
+        "import - 从标准输入读取 YAML 或分享链接。subscribe - 从标准输入读取 HTTPS 地址。\r\n"+
+        "mode proxy 临时沿用当前方案的自定义分流，其余走代理。mode rule 恢复默认规则分流。\r\n"+
+        "plan save 复制当前规则方案，plan new 新建空方案。startup 设置下次启动选项。未启动时 tun 和 system 也会保存选择。\r\n"+
+        "以管理员身份执行 autostart admin 可注册当前用户的管理员登录任务。autostart off 关闭自启。";
     static int Main(string[] args){
+        if(args.Length==1&&args[0]=="--register-login"){
+            try{RegisterLoginOnly();return 0;}
+            catch(Exception e){Console.OutputEncoding=Utf;Console.Error.WriteLine("注册任务失败（0x"+e.HResult.ToString("X8")+"）。"+e.Message);return 1;}
+        }
         Console.OutputEncoding=Utf;if(Console.IsInputRedirected)Console.InputEncoding=Utf;
         if(args.Length==0||new[]{"help","--help","-h"}.Contains(args[0])){Console.WriteLine(Help);return 0;}
         try{
@@ -57,7 +63,10 @@ plan save 复制当前规则方案，plan new 新建空方案。startup 设置�
                 return Status();
             case "stop":Count(1);Stop();return Status();
             case "startup":Count(3);Configure(a[1],a[2]);return Status();
-            case "autostart":Count(2);AutoStart(One(a[1],"on","off")=="on");return new{autoStart=AutoStart()};
+            case "autostart":
+                Count(2);string boot=One(a[1],"on","admin","off");
+                AutoStart(boot!="off",boot=="admin");
+                return new{autoStart=AutoStart(),adminAutoStart=AdminLogin()};
             case "node":Count(4);One(Arg(1),"rename");RenameNode(s,a[2],a[3]);break;
             case "plan":
                 switch(Arg(1)){

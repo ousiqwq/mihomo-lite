@@ -59,6 +59,7 @@ partial class MainWindow:View {
         rail.ResumeLayout();body.ResumeLayout();ResumeLayout(true);Invalidate(true);
     }
     void Navigation(){
+        bool adminBoot=AdminLogin();
         rail.Draw=g=>{
             Stroke(g,Line,181,0,181,VH);
             Rect(g,Jade,18,23,34,34,10);
@@ -68,7 +69,7 @@ partial class MainWindow:View {
             Stroke(g,Line,20,300,159,300);
             g.TranslateTransform(0,Tall);
             Txt(g,"开机自启",21,365,95,31,Ink,14);
-            Txt(g,"登录后在托盘启动内核",21,395,154,25,Dim,12);
+            Txt(g,adminBoot?"管理员 · 登录启动内核":"登录后在托盘启动内核",21,395,154,25,Dim,12);
             Txt(g,"外观",20,445,50,24,Sub,13);Txt(g,Modes[Mode],68,445,92,24,Dim,12,false,2);
             Rect(g,Well,17,477,148,41,9,Line);
             Stroke(g,Line,20,537,159,537);
@@ -84,7 +85,7 @@ partial class MainWindow:View {
         }
         Btn(rail,Admin?"管理员权限":"以管理员打开",15,315+Tall,150,35,()=>ctl.Elevate(""),"bare",Shield).Enabled=!Admin;
         var boot=Toggle(rail,119,367+Tall,AutoStart(),"登录时自动启动内核并收起到托盘",ctl.ToggleStartup,Rail);
-        tip.SetToolTip(boot,"登录时按已保存的方案和勾选项启动内核，即使之前手动停止过。开启 TUN 需允许 Windows 管理员授权。");
+        tip.SetToolTip(boot,adminBoot?"当前账户登录后以管理员权限启动托盘和内核，使用已保存的 TUN 设置。关闭此开关可移除登录任务。":"登录时按已保存的选择启动内核。可从托盘菜单设置管理员自启，避免登录时再次请求 TUN 授权。");
         for(int j=0;j<3;j++){
             int i=j;var c=PaintButton(rail,Modes[i],21+i*47,481+Tall,46,33,()=>{Change(i);RepaintAll();},(g,b)=>{
                 Rect(g,Mode==i?JadeSoft:b.Hot?Hover:Well,0,0,46,33,7);

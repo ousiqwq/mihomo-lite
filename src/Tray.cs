@@ -13,7 +13,7 @@ using static MihomoLite.Engine;
 using Timer=System.Windows.Forms.Timer;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 [assembly:System.Reflection.AssemblyTitle("Mihomo Lite")]
-[assembly:System.Reflection.AssemblyVersion("3.2.1.0")]
+[assembly:System.Reflection.AssemblyVersion("3.2.3.0")]
 namespace MihomoLite {
 class Tray : ApplicationContext {
     public Settings State;
@@ -45,6 +45,16 @@ class Tray : ApplicationContext {
     [STAThread] static void Main(string[] a){
         Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
         Application.ThreadException+=(o,e)=>Error(e.Exception);
+        if(a.Length==2&&a[0]=="--login-settings"&&(a[1]=="admin"||a[1]=="off")){
+            try{
+                if(!Admin)throw new Exception("Windows 未授予管理员权限，请允许授权后重试。");
+                Locked(()=>{AutoStart(a[1]=="admin",a[1]=="admin");return true;});
+            }catch(Exception e){
+                Environment.ExitCode=1;Skin.Init();
+                Dialog.Alert("管理员自启设置失败",e.Message+"\nWindows 错误码 0x"+e.GetBaseException().HResult.ToString("X8"));
+            }
+            return;
+        }
         try{
             bool take=a.Contains("--takeover");
             string id=@"Local\MihomoLite.Desktop";
@@ -85,7 +95,7 @@ class Tray : ApplicationContext {
             }catch(IOException){}
         };
         tick.Start();
-        bool login=args.Contains("--tray")&&!args.Contains("--takeover")&&AutoStart();
+        bool login=args.Contains("--tray")&&!args.Contains("--takeover")&&(args.Contains("--logon")||AutoStart());
         bool resume=!args.Contains("--takeover")&&!Running&&(login||Next.Resume);
         if(resume||args.Contains("--takeover")){
             var once=new Timer{Interval=90};
@@ -125,7 +135,8 @@ class Tray : ApplicationContext {
         }
         sub.DropDownItems.Add("全部节点…",null,(o,e)=>{Show();win.Page(2);});menu.Items.Add(sub);
         Item("编辑分流…",()=>{Show();win.Page(1);});
-        Item("登录时启动内核并收起到托盘",ToggleStartup,AutoStart());
+        Item(AdminLogin()?"管理员登录自启":"登录时启动内核并收起到托盘",ToggleStartup,AutoStart());
+        if(!AdminLogin())Item("设置管理员自启…",EnableAdminLogin);
         var themes=new ToolStripMenuItem("外观");
         for(int i=0;i<3;i++){
             int j=i;var it=new ToolStripMenuItem(Skin.Modes[i]){Checked=Skin.Mode==i};
@@ -164,18 +175,41 @@ class Tray : ApplicationContext {
         int ver=State.Revision;
         Work(s=>{if(ver!=s.Revision)throw new Exception("CLI 已更新设置。请核对后重试。");action(s);Commit(s);},"已保存",onSuccess);
     }
-    public async void Work(Action<Settings> action,string msg,Action onSuccess=null){
+    public async void Work(Action<Settings> action,string msg,Action onSuccess=null,bool external=false){
         if(Busy)return;
         Busy=true;win?.Progress(true,"正在处理…");
         try{
-            await Task.Run(()=>Locked(()=>{action(Load());return true;}));
+            await Task.Run(()=>{
+                if(external)action(null);
+                else Locked(()=>{action(Load());return true;});
+            });
             Update(true);onSuccess?.Invoke();win?.Progress(false,msg+"  ·  "+DateTime.Now.ToString("HH:mm:ss"));
-        }catch(Exception e){Update(true);win?.Progress(false,"操作未完成");Error(e);}
+        }catch(OperationCanceledException) when(external){Update(true);win?.Progress(false,"自启设置未更改");}
+        catch(Exception e){Update(true);win?.Progress(false,"操作未完成");Error(e);}
         finally{Busy=false;}
     }
     public void ToggleStartup(){
-        bool enabled=!AutoStart();AutoStart(enabled);win?.RepaintAll();
-        win?.Progress(false,enabled?"登录时按勾选项启动内核并收起到托盘":"已关闭开机自启");
+        bool enabled=!AutoStart();
+        if(enabled&&Next.Tun){EnableAdminLogin();return;}
+        SetLogin(enabled,false);
+    }
+    void EnableAdminLogin(){
+        if(Dialog.Ask("管理员登录自启","将程序安装到受保护的程序目录，并为当前账户创建登录任务。授权一次后，登录时会以管理员身份启动托盘和内核。是否继续？"))SetLogin(true,true);
+    }
+    void SetLogin(bool enabled,bool elevated){
+        bool needAdmin=elevated||AdminLogin();
+        Work(s=>{
+            if(needAdmin&&!Admin){
+                var info=new ProcessStartInfo(Gui,"--login-settings "+(enabled?"admin":"off")){
+                    UseShellExecute=true,Verb="runas",WorkingDirectory=Home};
+                try{using(var p=Process.Start(info)){
+                    p.WaitForExit();
+                    if(p.ExitCode!=0)throw new OperationCanceledException();
+                }}catch(System.ComponentModel.Win32Exception e) when(e.NativeErrorCode==1223){
+                    throw new Exception("Windows 授权已取消或超时，自启设置未更改。请在弹窗中选择“是”。");
+                }
+            }else AutoStart(enabled,elevated);
+        },enabled?(elevated?"已启用管理员登录自启":"登录时按勾选项启动内核并收起到托盘"):"已关闭开机自启",external:needAdmin&&!Admin);
     }
     public void Stage(string key,string value){
         if(Busy)return;

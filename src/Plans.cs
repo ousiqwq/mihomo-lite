@@ -2,7 +2,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Microsoft.Win32;
 namespace MihomoLite {
 public static partial class Engine {
     public const string DefaultPlan="规则分流";
@@ -60,23 +59,6 @@ public static partial class Engine {
                     throw new Exception("方案「"+name+"」使用了缺失节点「"+dst.Substring(5)+"」。请先修改出口，原设置已保留。");
                 }
         }
-    }
-    const string RunKey=@"Software\Microsoft\Windows\CurrentVersion\Run";
-    const string StartupName="MihomoLite";
-    static string StartupCommand=>"\""+Gui+"\" --tray";
-    public static bool AutoStart(){
-        using(var key=Registry.CurrentUser.OpenSubKey(RunKey))
-            return string.Equals(key?.GetValue(StartupName) as string,StartupCommand,StringComparison.OrdinalIgnoreCase);
-    }
-    public static void AutoStart(bool on){
-        using(var key=Registry.CurrentUser.CreateSubKey(RunKey)){
-            string prev=key.GetValue(StartupName) as string;
-            if(prev!=null&&!string.Equals(prev,StartupCommand,StringComparison.OrdinalIgnoreCase))
-                throw new Exception("同名的启动项已被其他程序使用，未覆盖。");
-            if(on)key.SetValue(StartupName,StartupCommand,RegistryValueKind.String);
-            else key.DeleteValue(StartupName,false);
-        }
-        if(AutoStart()!=on)throw new Exception("未能更新登录启动项。");
     }
 }
 }

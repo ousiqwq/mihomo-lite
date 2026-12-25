@@ -37,7 +37,7 @@ public static partial class Engine {
             if(end!=0||DateTime.FromFileTimeUtc(start).Ticks!=r.Created)return false;
             var name=new System.Text.StringBuilder(32768);int n=name.Capacity;
             if(!QueryFullProcessImageName(h,0,name,ref n))throw new Exception("无法核对内核程序。");
-            if(checkFullPath)return string.Equals(Path.GetFullPath(name.ToString()),Path.GetFullPath(Exe),StringComparison.OrdinalIgnoreCase);
+            if(checkFullPath)return KnownCorePath(name.ToString());
             return Path.GetFileName(name.ToString()).Equals("mihomo.exe",StringComparison.OrdinalIgnoreCase);
         }finally{CloseHandle(h);}
     }
@@ -299,7 +299,7 @@ public static partial class Engine {
         var s=Load();var r=RunInfo();bool running=Alive(r);
         var info=new Map{{"running",running},{"mode",s.Mode},{"tun",s.Tun},{"stack",s.Stack},{"systemProxy",OwnProxy()},{"port",s.Port},
             {"selected",s.Selected},{"preset",s.Preset},{"fallback",s.Fallback},{"routes",s.Routes.Count},{"nodes",s.Nodes.Length},{"groups",s.Groups.Length},{"sourceRules",s.Rules},{"source",s.Kind},{"updated",s.Stamp},{"revision",s.Revision},{"admin",Admin}};
-        info["autoStart"]=AutoStart();info["active"]=ActiveLabel(s);info["plan"]=s.Plan;info["preset"]=EffectivePreset(s);info["fallback"]=EffectiveFallback(s);info["tun"]=running&&s.Tun;
+        bool adminLogin=AdminLogin();info["adminAutoStart"]=adminLogin;info["autoStart"]=adminLogin||PortableLogin();info["active"]=ActiveLabel(s);info["plan"]=s.Plan;info["preset"]=EffectivePreset(s);info["fallback"]=EffectiveFallback(s);info["tun"]=running&&s.Tun;
         info["ruleSets"]=s.Sets.Count;info["enabledSets"]=s.Sets.Count(x=>x.Enabled);info["order"]=s.ByGroup?"group":"specific";
         info["routes"]=s.Routes.Count;info["chains"]=s.Chains.Count;
         var next=Options();

@@ -70,7 +70,7 @@ foreach ($ref in 'mscorlib','System','System.Core','System.Drawing','System.Wind
 $lib = Join-Path $dest 'MihomoLite.Core.dll'
 Push-Location -LiteralPath (Join-Path $PSScriptRoot 'src')
 try {
-    & $csc @flags '/platform:anycpu' '/target:library' "/out:$lib" ('/r:' + (Join-Path $dest 'YamlDotNet.dll')) 'Model.cs' 'Engine.cs' 'NodeOps.cs' 'Plans.cs' 'RuleSets.cs' 'Chains.cs' 'Startup.cs' 'Diagnostics.cs'
+    & $csc @flags '/platform:anycpu' '/target:library' "/out:$lib" ('/r:' + (Join-Path $dest 'YamlDotNet.dll')) 'Model.cs' 'Engine.cs' 'NodeOps.cs' 'Plans.cs' 'RuleSets.cs' 'Chains.cs' 'Startup.cs' 'Diagnostics.cs' 'Logon.cs'
     if ($LASTEXITCODE) { throw 'Core build failed' }
     $flags += "/r:$lib"
     & $csc @flags '/platform:anycpu' '/target:exe' ('/out:' + (Join-Path $dest 'mhctl.exe')) 'Cli.cs'
