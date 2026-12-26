@@ -42,7 +42,7 @@ class Sheet:View {
             var save=Save;var state=Codec().Deserialize<Settings>(Json(snapshot));
             var work=AsyncSave?.Invoke();if(save!=null)save(state);
             await Task.Run(()=>Locked(()=>{if(Engine.Load().Revision!=revision)throw new Exception("设置已在其他位置修改。请重新打开编辑窗口。");work?.Invoke(state);return Commit(state);}));
-            saving=false;ctl.Busy=false;DialogResult=DialogResult.OK;
+            saving=false;ctl.Busy=false;ctl.Saved(state);DialogResult=DialogResult.OK;
         }catch(Exception e){saving=false;ctl.Busy=false;Enabled=true;UseWaitCursor=false;submit.Text="重试";Dialog.Alert("暂未保存",e.Message);}
     }
     public void LabelAt(string text,int x,int y,int w=215,int h=24,bool title=false){
@@ -71,7 +71,7 @@ partial class MainWindow{
     void Edit(Sheet sheet,Action after=null){
         using(sheet){
             if(sheet.ShowDialog(this)==DialogResult.OK){
-                ctl.Update(true);feedback="已保存";after?.Invoke();body.Invalidate();
+                Sync(true);feedback="已保存";after?.Invoke();body.Invalidate();
             }
         }
     }

@@ -30,8 +30,9 @@ static class Skin {
         try{if(File.Exists(PathOf("appearance.txt")))Mode=Int32.Parse(File.ReadAllText(PathOf("appearance.txt")));}catch{Mode=0;}
         if(Mode<0||Mode>2)Mode=0;Follow();
     }
-    public static bool Follow(){
-        bool dark=Mode==2||Mode==0&&Convert.ToInt32(Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize","AppsUseLightTheme",1))==0;
+    public static bool SystemDark()=>Convert.ToInt32(Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize","AppsUseLightTheme",1))==0;
+    public static bool Follow(bool? systemDark=null){
+        bool dark=Mode==2||Mode==0&&(systemDark??SystemDark());
         bool changed=Dark!=dark;Dark=dark;return changed;
     }
     public static void Change(int i){Write("appearance.txt",i.ToString());Mode=i;Follow();}

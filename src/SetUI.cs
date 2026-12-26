@@ -122,7 +122,7 @@ partial class MainWindow{
     void EditSet(RuleSet set=null,bool china=false){
         using(var editor=new SetEditor(ctl,set,china)){
             if(editor.ShowDialog(this)!=DialogResult.OK)return;
-            query="";page=0;ctl.Update(true);feedback="已保存规则组";body.Invalidate();
+            query="";page=0;Sync(true);feedback="已保存规则组";body.Invalidate();
         }
     }
     void SetMenu(Tile button,RuleSet set){

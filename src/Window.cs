@@ -5,6 +5,7 @@ using System.Drawing.Drawing2D;
 using System.IO;
 using System.Linq;
 using System.Windows.Forms;
+using System.Threading.Tasks;
 using System.Collections.Generic;
 using System.Collections;
 using static MihomoLite.Skin;
@@ -16,6 +17,27 @@ partial class MainWindow:View {
     Settings S=>ctl.State;
     Profile decoded;
     Profile profile=>decoded??(decoded=Data(S));
+    string decoding;
+    bool RowsReady(){
+        if(decoded!=null||S.Profile=="")return true;
+        rows.Draw=g=>Txt(g,"正在读取节点和规则…",0,35,W,36,Dim,14,false,1);
+        rows.Invalidate();
+        if(decoding!=S.Profile)DecodeRows(S);
+        return false;
+    }
+    async void DecodeRows(Settings source){
+        string key=decoding=source.Profile;
+        try{
+            var result=await Task.Run(()=>Data(source));
+            if(IsDisposed||S.Profile!=key||current!=2&&current!=3)return;
+            decoded=result;
+            if(current==2)NodeRows();else SourceRows();
+        }catch(Exception){
+            if(IsDisposed||S.Profile!=key||current!=2&&current!=3)return;
+            rows.Draw=g=>Txt(g,"无法读取配置，请用原 Windows 账户打开并刷新。",0,35,W,36,Amber,14,false,1);
+            rows.Invalidate();
+        }finally{if(decoding==key)decoding=null;}
+    }
     Canvas rail,body,rows;
     int current,page;string query="",feedback="";bool loading;
     readonly string[] labels={"概览","线路图","节点管理","分流方案"};
@@ -32,12 +54,13 @@ partial class MainWindow:View {
         rail=Area(this,0,0,182,VH,Rail);
         body=Area(this,208,0,W,VH,Base);
         SetupWindow();
-        KeyPreview=true;KeyDown+=(o,e)=>{if(e.KeyCode==Keys.F5&&!ctl.Busy)ctl.Update(true);if(e.KeyCode==Keys.Escape)ctl.Collapse();};
+        KeyPreview=true;KeyDown+=(o,e)=>{if(e.KeyCode==Keys.F5)ctl.Refresh(true);if(e.KeyCode==Keys.Escape)ctl.Collapse();};
         Sync(true);
     }
     public void Progress(bool busy,string text){
         loading=busy;body.Enabled=rail.Enabled=!busy;UseWaitCursor=busy;feedback=text;body.Invalidate();rail.Invalidate();
     }
+    public void StatusChanged(){if(!IsDisposed)body.Invalidate();}
     public void Sync(bool all){
         if(IsDisposed)return;
         if(all)decoded=null;RepaintAll();
@@ -59,7 +82,7 @@ partial class MainWindow:View {
         rail.ResumeLayout();body.ResumeLayout();ResumeLayout(true);Invalidate(true);
     }
     void Navigation(){
-        bool adminBoot=AdminLogin();
+        bool adminBoot=ctl.AdminBoot;
         rail.Draw=g=>{
             Stroke(g,Line,181,0,181,VH);
             Rect(g,Jade,18,23,34,34,10);
@@ -84,7 +107,7 @@ partial class MainWindow:View {
             },Rail);
         }
         Btn(rail,Admin?"管理员权限":"以管理员打开",15,315+Tall,150,35,()=>ctl.Elevate(""),"bare",Shield).Enabled=!Admin;
-        var boot=Toggle(rail,119,367+Tall,AutoStart(),"登录时自动启动内核并收起到托盘",ctl.ToggleStartup,Rail);
+        var boot=Toggle(rail,119,367+Tall,ctl.LoginEnabled,"登录时自动启动内核并收起到托盘",ctl.ToggleStartup,Rail);
         tip.SetToolTip(boot,adminBoot?"当前账户登录后以管理员权限启动托盘和内核，使用已保存的 TUN 设置。关闭此开关可移除登录任务。":"登录时按已保存的选择启动内核。可从托盘菜单设置管理员自启，避免登录时再次请求 TUN 授权。");
         for(int j=0;j<3;j++){
             int i=j;var c=PaintButton(rail,Modes[i],21+i*47,481+Tall,46,33,()=>{Change(i);RepaintAll();},(g,b)=>{
@@ -97,9 +120,10 @@ partial class MainWindow:View {
     void Header(Graphics g,string hint){
         Txt(g,labels[current],0,13,206,44,Ink,23,true);
         Txt(g,hint,1,55,W-1,22,Sub,13);
-        Txt(g,feedback==""?(ctl.Running?"内核运行中":"内核已停止")+"   ·   "+ActiveLabel(S):feedback,1,587+Tall,W-78,27,feedback==""?Dim:Jade,12);
+        var note=loading?feedback:ctl.Checking?"正在核对状态，暂时显示上次结果":ctl.RefreshError!=""?ctl.RefreshError:feedback;
+        Txt(g,note==""?(ctl.Running?"内核运行中":"内核已停止")+"   ·   "+ActiveLabel(S):note,1,587+Tall,W-78,27,note==""?Dim:ctl.RefreshError!=""?Amber:Jade,12);
     }
-    void RefreshButton(){Btn(body,"刷新",W-74,585+Tall,74,30,()=>{ctl.Update(true);feedback="已刷新";body.Invalidate();},"bare",RefreshIcon,"重新读取设置  F5");}
+    void RefreshButton(){Btn(body,"刷新",W-74,585+Tall,74,30,()=>{feedback="";ctl.Refresh(true);},"bare",RefreshIcon,"重新读取设置  F5");}
     void Waves(Graphics g){
         var state=g.Save();g.TranslateTransform(0,85);
         using(var shape=Shape(0,0,W-1,112,14)){
@@ -190,6 +214,7 @@ partial class MainWindow:View {
     }
     void NodeRows(){
         ResetPanel(rows);
+        if(!RowsReady())return;
         var maps=profile.Proxies.ToDictionary(x=>Field(x,"name"));
         var all=S.Chains.Where(c=>(c.Name+" "+c.PathText()+" 代理链").IndexOf(query.Trim(),StringComparison.OrdinalIgnoreCase)>=0).Select(c=>c.Name).Concat(
             S.Nodes.Where(x=>(x+" "+(maps.ContainsKey(x)?Field(maps[x],"server")+" "+Field(maps[x],"type"):"")).IndexOf(query.Trim(),StringComparison.OrdinalIgnoreCase)>=0)).ToArray();
@@ -325,6 +350,7 @@ partial class MainWindow:View {
     }
     void SourceRows(){
         ResetPanel(rows);
+        if(!RowsReady())return;
         var found=profile.Rules.Where(x=>x.IndexOf(query,StringComparison.OrdinalIgnoreCase)>=0).ToArray();
         int size=4+Tall/48;Pager(found.Length,size,196+Tall,SourceRows);
         int j=0;

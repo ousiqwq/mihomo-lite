@@ -2,6 +2,7 @@
 using System;
 using System.Drawing;
 using System.IO;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using static MihomoLite.Engine;
 using static MihomoLite.Skin;
@@ -9,6 +10,27 @@ namespace MihomoLite {
 class WindowStateFile {
     public int Width=910,Height=622,Page;
     public bool Maximized;
+    readonly object gate=new object();
+    Task writer;
+    string pending;
+    public void Save(){
+        string value=Json(this);
+        lock(gate){
+            pending=value;
+            if(writer==null)writer=Task.Run(Drain);
+        }
+    }
+    void Drain(){
+        while(true){
+            string value;
+            lock(gate){
+                if(pending==null){writer=null;return;}
+                value=pending;pending=null;
+            }
+            try{Write("window.json",value);}catch(IOException){}catch(UnauthorizedAccessException){}
+        }
+    }
+    public void Flush(){Task task;lock(gate)task=writer;task?.Wait();}
 }
 partial class MainWindow {
     readonly Timer layoutTimer=new Timer{Interval=95};
@@ -24,7 +46,7 @@ partial class MainWindow {
     void SetupWindow(){
         dpi=scale;FormBorderStyle=FormBorderStyle.Sizable;MaximizeBox=true;
         var work=Screen.FromPoint(Cursor.Position).WorkingArea;
-        try{window=Read<WindowStateFile>("window.json");}catch{window=new WindowStateFile();}
+        window=ctl.Layout;
         current=Math.Max(0,Math.Min(3,window.Page));
         var edge=SizeFromClientSize(Size.Empty);
         int mx=Math.Max(300,work.Width-edge.Width-14),my=Math.Max(230,work.Height-edge.Height-14);
@@ -73,7 +95,7 @@ partial class MainWindow {
             }
         }
         window.Page=current;
-        try{Write("window.json",Json(window));}catch(IOException){}catch(UnauthorizedAccessException){}
+        window.Save();
     }
     void StartOption(int x,int width,bool isTun){
         bool value=isTun?ctl.Next.Tun:ctl.Next.Proxy,active=ctl.Running&&(isTun?ctl.Tun.Active:ctl.SystemOn);
